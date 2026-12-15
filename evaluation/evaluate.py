@@ -1,6 +1,6 @@
 import argparse
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 
 import numpy as np
 
@@ -10,9 +10,10 @@ from features.state import get_state, majority_vote
 from rl.policy import Action, Policy
 
 
-def policy_stop(question: Question, policy: Policy, use_diversity: bool = True) -> int:
+def policy_stop(question: Question, policy: Policy, use_diversity: bool = True, *,
+                profile: Optional[str] = None) -> int:
     for t in range(1, len(question.ids)):
-        action = policy.select_action(get_state(question, t, use_diversity))
+        action = policy.select_action(get_state(question, t, use_diversity, profile=profile))
         if Action(action) == Action.STOP:
             return t
     return len(question.ids)

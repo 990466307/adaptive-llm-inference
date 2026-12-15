@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
 
@@ -21,16 +20,6 @@ def question_rows(dataset, split, questions):
     bank = RAW / f"qwen7b_{dataset}.npz"
     with np.load(bank, allow_pickle=False) as data:
         ids = data[f"{split}.question_id"]
-    # Link truncation flags by question ID, independent of Parquet row order.
-    flags = duckdb.execute(
-        """SELECT question_id, bool_or(truncated), count(DISTINCT sample_index)
-           FROM read_parquet(?) WHERE split = ? AND sample_index BETWEEN 0 AND 3
-           GROUP BY question_id""",
-        [str(bank.with_suffix(".parquet")), split],
-    ).fetchall()
-    truncated = {qid: flag for qid, flag, count in flags if count == 4}
-    if set(ids) != set(truncated) or len(ids) != len(truncated):
-        raise ValueError(f"Unmatched records in {dataset}/{split}")
 
     rows = []
     for qid, question in zip(ids, questions):
@@ -40,7 +29,7 @@ def question_rows(dataset, split, questions):
             "votes": max(vote_counts(question, 4).values()),
             "text": get_state(question, 4)[-1],
             "hidden": 1 - question.sim_hidden[np.triu_indices(4, k=1)].mean(),
-            "truncated": truncated[qid],
+            "truncated": question.truncated[:4].any(),
         }
         for t in BUDGETS:
             slot = majority_vote(question, t)
@@ -113,8 +102,8 @@ def main():
     tables = {"consensus": [], "diversity": [], "cost": [], "truncation": [], "orders": []}
     for dataset in ("math", "gsm8k"):
         path = RAW / f"qwen7b_{dataset}.npz"
-        train = question_rows(dataset, "train", load_dataset(path, "train"))
-        dev_questions = load_dataset(path, "dev")
+        train = question_rows(dataset, "train", load_dataset(path, "train", include_truncation=True))
+        dev_questions = load_dataset(path, "dev", include_truncation=True)
         dev = question_rows(dataset, "dev", dev_questions)
         tables["orders"].append(replay_orders(dev_questions).assign(dataset=dataset))
         thresholds = train.groupby("votes")[["text", "hidden"]].median()
