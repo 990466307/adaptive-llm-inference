@@ -73,14 +73,14 @@ def rollout(net, x, widths, midpoint=False):
     return x
 
 
-def refine(net, path, widths):
+def refine(net, path, widths, midpoint=False):
     """Only step lengths receive updates. Softmax enforces a unit total time."""
     logits = widths.log().requires_grad_()
     optimizer = torch.optim.Adam([logits], lr=.06)
     best, answer = float("inf"), widths
     for _ in range(TUNE):
         h = logits.softmax(0)
-        final = rollout(net, path[0], h)
+        final = rollout(net, path[0], h, midpoint=midpoint)
         loss = (final-path[-1]).square().sum(-1).mean()
         if float(loss.detach()) < best:
             best, answer = float(loss.detach()), h.detach()

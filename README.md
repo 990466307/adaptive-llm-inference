@@ -10,7 +10,7 @@
 2. 每次生成限制为 2、4 或 8 次网络调用。在独立校准样本上调整时间点，然后冻结。
 3. 用相同测试起点生成样本，在二维分布、MNIST 和 Fashion-MNIST 上比较目标分布误差与高精度数值解的终点偏差。
 
-[选题摘要](proposal.md) · [二维实验](results/report.md) · [图像实验](results/images/report.md)
+[选题摘要](proposal.md) · [二维实验](results/report.md) · [图像实验](results/images/report.md) · [固定路径、改变速度](results/clocks/report.md)
 
 ![固定调用次数下的图像生成对比](results/images/comparison.png)
 
@@ -29,4 +29,6 @@ python plot.py
 python images.py
 python image_eval.py
 python image_plot.py
+python clocks.py
+python plot_clocks.py
 ```
