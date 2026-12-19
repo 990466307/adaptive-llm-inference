@@ -1,4 +1,0 @@
--r ../requirements.txt
-pandas>=2
-duckdb>=1.2
-matplotlib>=3.8

@@ -1,8 +1,0 @@
-truncated,n,correct,accuracy,rescued,lost,truncated_n,dataset,split
-False,646,553,0.85603715,22,2,0,math,train
-True,154,71,0.46103896,26,3,154,math,train
-False,163,150,0.92024540,4,0,0,math,dev
-True,37,12,0.32432432,4,0,37,math,dev
-False,798,774,0.96992481,5,2,0,gsm8k,train
-True,2,1,0.50000000,0,0,2,gsm8k,train
-False,200,192,0.96000000,3,1,0,gsm8k,dev
