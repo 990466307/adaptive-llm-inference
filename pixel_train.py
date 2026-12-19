@@ -47,23 +47,28 @@ class PixelFlow(nn.Module):
         return F.pixel_shuffle(self.out(y),2).flatten(1)
 
 
-def load(ds):
+def folder(seed):
+    return DIR if seed == 0 else DIR / f"seed_{seed}"
+
+
+def load(ds, seed=SEED):
     net = PixelFlow()
-    net.load_state_dict(torch.load(DIR/f"{ds}.pt",map_location="cpu",weights_only=True))
+    net.load_state_dict(torch.load(folder(seed)/f"{ds}.pt",map_location="cpu",weights_only=True))
     return net.eval().requires_grad_(False)
 
 
-def train(ds):
-    DIR.mkdir(exist_ok=True,parents=True)
-    torch.manual_seed(SEED)
-    rng = torch.Generator().manual_seed(8400+SEED)
+def train(ds, seed=SEED):
+    dest = folder(seed)
+    dest.mkdir(exist_ok=True,parents=True)
+    torch.manual_seed(seed)
+    rng = torch.Generator().manual_seed(8400+seed)
     data = pixels(ds, True)*2-1
     net = PixelFlow()
     ema = copy.deepcopy(net).eval().requires_grad_(False)
     opt = torch.optim.AdamW(net.parameters(),lr=.0015,weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt,STEPS,eta_min=.00012)
     start = time.monotonic()
-    with (DIR/f"{ds}_training.csv").open("w",newline="") as stream:
+    with (dest/f"{ds}_training.csv").open("w",newline="") as stream:
         log = csv.writer(stream, lineterminator="\n")
         log.writerow(["updates","mean_loss","seconds"])
         losses = []
@@ -86,13 +91,14 @@ def train(ds):
                 log.writerow([step,sum(losses)/len(losses),elapsed])
                 stream.flush()
                 losses.clear()
-    torch.save(ema.state_dict(),DIR/f"{ds}.pt")
+    torch.save(ema.state_dict(),dest/f"{ds}.pt")
 
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--dataset",choices=list(SOURCES)+["all"],default="all")
+    parser.add_argument("--seed",type=int,default=SEED)
     args=parser.parse_args()
     torch.set_num_threads(2)
     for ds in (SOURCES if args.dataset=="all" else [args.dataset]):
-        train(ds)
+        train(ds,args.seed)

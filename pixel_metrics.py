@@ -12,7 +12,7 @@ from torch import nn
 from evaluate import TEST, rollout
 from images import DATA, SOURCES, pixels, decode, DIR as PCA_DIR
 from image_eval import sliced_error, rng, model
-from pixel_train import DIR
+from pixel_train import DIR, folder
 from pixel_solver import TEST_N
 
 LABELS = {
@@ -42,22 +42,37 @@ def labels(ds, train):
     return torch.from_numpy(np.frombuffer(raw,np.uint8,offset=8).copy()).long()
 
 
-def heldout_indices():
+def test_partition():
     # Match the ordering and exclusions from image_eval and clocks.image_holdout.
     mask = torch.ones(10000,dtype=torch.bool)
     for seed in (0,1,2):
         mask[torch.randperm(10000,generator=rng(30000+seed))[:2*TEST]]=False
     unused = torch.where(mask)[0][3*TEST:]
     assert len(unused)>=TEST_N
-    return unused[torch.randperm(len(unused),generator=rng(9014))[:TEST_N]]
+    permuted = unused[torch.randperm(len(unused),generator=rng(9014))]
+    return permuted[:TEST_N], permuted[TEST_N:]
+
+
+def heldout_indices():
+    return test_partition()[0]
+
+
+def probe_model():
+    return nn.Sequential(nn.Unflatten(1,(1,28,28)), nn.PixelUnshuffle(2),
+                        nn.Conv2d(4,24,3,padding=1), nn.ReLU(), nn.MaxPool2d(2),
+                        nn.Conv2d(24,48,3,padding=1), nn.ReLU(), nn.Flatten(),
+                        nn.Linear(48*7*7,64), nn.ReLU(), nn.Linear(64,10))
+
+
+def load_probe(ds):
+    net = probe_model()
+    net.load_state_dict(torch.load(DIR/f"{ds}_probe.pt",weights_only=True,map_location="cpu"))
+    return net.eval().requires_grad_(False)
 
 
 def train_probe(ds):
     torch.manual_seed(543)
-    net = nn.Sequential(nn.Unflatten(1,(1,28,28)), nn.PixelUnshuffle(2),
-                        nn.Conv2d(4,24,3,padding=1), nn.ReLU(), nn.MaxPool2d(2),
-                        nn.Conv2d(24,48,3,padding=1), nn.ReLU(), nn.Flatten(),
-                        nn.Linear(48*7*7,64), nn.ReLU(), nn.Linear(64,10))
+    net = probe_model()
     inputs, targets = pixels(ds,True), labels(ds,True)
     opt = torch.optim.AdamW(net.parameters(),lr=.002)
     gen = rng(550)
@@ -83,7 +98,7 @@ def feature_distance(a,b):
     return value.clamp_min(0).item()
 
 
-def comparison(ds,probe):
+def comparison(ds,probe,seed=0):
     idx = heldout_indices()
     y = pixels(ds,False)[idx]
     acc = (probe(y).argmax(1)==labels(ds,False)[idx]).float().mean().item()
@@ -91,14 +106,15 @@ def comparison(ds,probe):
     features = probe[:-1]
     feat = features(y)
     scale = feat.std(0).clamp_min(.01)
-    samples = torch.load(DIR/f"{ds}_samples.pt",weights_only=True)
+    samples = torch.load(folder(seed)/f"{ds}_samples.pt",weights_only=True)
     reference = samples["reference"]
-    pca = torch.load(PCA_DIR/f"{ds}_pca.pt",weights_only=True)
-    latent = torch.randn(TEST_N,32,generator=rng(9013))
-    for method in ("independent","ot"):
-        old = model(ds,method,0)
-        pred = rollout(old,latent,torch.tensor([.5,.5]),midpoint=True)
-        samples["pca_"+method] = decode(pred,pca)*2-1
+    if seed == 0:
+        pca = torch.load(PCA_DIR/f"{ds}_pca.pt",weights_only=True)
+        latent = torch.randn(TEST_N,32,generator=rng(9013))
+        for method in ("independent","ot"):
+            old = model(ds,method,0)
+            pred = rollout(old,latent,torch.tensor([.5,.5]),midpoint=True)
+            samples["pca_"+method] = decode(pred,pca)*2-1
     directions = nn.functional.normalize(torch.randn(784,512,generator=rng(9015)),dim=0)
     for name,raw in samples.items():
         image = ((raw+1)*.5).clamp(0,1)

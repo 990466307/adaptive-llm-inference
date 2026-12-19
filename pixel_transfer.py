@@ -6,22 +6,22 @@ import torch
 
 from images import pixels, SOURCES
 from image_eval import rng, sliced_error
-from pixel_train import DIR, load
+from pixel_train import DIR, folder, load
 from pixel_solver import noise, two_stage, TEST_N
 from pixel_metrics import heldout_indices
 
 
-def read_grid(ds,solver):
-    with (DIR/f"{ds}_schedules.csv").open() as f:
+def read_grid(ds,solver,model_seed=0):
+    with (folder(model_seed)/f"{ds}_schedules.csv").open() as f:
         r=next(row for row in csv.DictReader(f) if row["solver"]==solver)
     return tuple(torch.tensor(json.loads(r[k])) for k in ["widths","stages"])
 
 
-def evaluate(target,other):
-    net=load(target)
+def evaluate(target,other,model_seed=0):
+    net=load(target,model_seed)
     y=pixels(target,False)[heldout_indices()]
-    settings={name:read_grid(target,name) for name in ["midpoint","time","stage","both"]}
-    settings["transferred"]=read_grid(other,"both")
+    settings={name:read_grid(target,name,model_seed) for name in ["midpoint","time","stage","both"]}
+    settings["transferred"]=read_grid(other,"both",model_seed)
     for seed in range(5):
         x=noise(20100+seed,TEST_N)
         directions=torch.nn.functional.normalize(torch.randn(784,512,generator=rng(20200+seed)),dim=0)

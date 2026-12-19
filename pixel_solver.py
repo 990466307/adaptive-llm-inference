@@ -6,7 +6,7 @@ from time import perf_counter
 
 import torch
 from evaluate import rollout
-from pixel_train import DIR, load
+from pixel_train import folder, load
 from images import SOURCES
 
 NFE = 4
@@ -55,8 +55,9 @@ def reference(net,x):
     return rollout(net,x,torch.full((REF_STEPS,),1/REF_STEPS),midpoint=True)
 
 
-def generate(ds):
-    net = load(ds)
+def generate(ds, seed=0):
+    net = load(ds, seed)
+    dest = folder(seed)
     cal = noise(9012,CAL_N)
     start = perf_counter()
     target = reference(net,cal)
@@ -85,8 +86,8 @@ def generate(ds):
         records.append([name,NFE,json.dumps(widths.tolist()),
                         json.dumps(stages.tolist() if stages is not None else []),times[name]])
     outputs["reference"] = torch.cat([reference(net,b) for b in x.split(64)])
-    torch.save(outputs,DIR/f"{ds}_samples.pt")
-    with (DIR/f"{ds}_schedules.csv").open("w",newline="") as f:
+    torch.save(outputs,dest/f"{ds}_samples.pt")
+    with (dest/f"{ds}_schedules.csv").open("w",newline="") as f:
         writer=csv.writer(f,lineterminator="\n")
         writer.writerow(["solver","nfe","widths","stages","calibration_seconds"])
         writer.writerows(records)
@@ -96,7 +97,8 @@ def generate(ds):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--dataset",choices=list(SOURCES)+["all"],default="all")
+    parser.add_argument("--seed",type=int,default=0)
     args=parser.parse_args()
     torch.set_num_threads(2)
     for ds in (SOURCES if args.dataset=="all" else [args.dataset]):
-        generate(ds)
+        generate(ds,args.seed)
